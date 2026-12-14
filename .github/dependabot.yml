@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # requirements.txt is compiled by pip-tools; when Dependabot opens a PR, update the
+  # matching pin in requirements.in too and recompile before merging.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
