@@ -84,7 +84,7 @@ pillow==12.3.0
     # via
     #   matplotlib
     #   streamlit
-pip-tools==7.6.1
+pip-tools==7.7.0
     # via -r requirements-dev.in
 pluggy==1.6.0
     # via pytest
