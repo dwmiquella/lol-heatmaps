@@ -1,141 +1,123 @@
 # LoL Heatmaps
 
-Explore your League of Legends match patterns on Summoner’s Rift. Filter recorded
-positions, kills, deaths, and assists; compare the same champion and role with a
-reference built from matches sampled from high-elo accounts.
+Where do you actually spend your games on Summoner's Rift, and where do you die? This
+Streamlit app pulls your recent League of Legends matches from the Riot API and draws
+heatmaps of positions, kills, deaths and assists. It can also compare one champion and role
+against a reference built from high-elo matches.
 
-**Try it without an API key:** launch the app and click **Explore demo**.
-The 12 demo matches are fictional, deterministic examples with no real player IDs.
+![Position heatmap generated from the fictional demo matches](docs/demo-heatmap.png)
 
-![Example position heatmap generated from fictional demo matches](docs/demo-heatmap.png)
+**Try it without an API key:** run the app and click **Explore demo**. The demo contains 12
+fictional, generated matches with no real player data.
+
+## Features
+
+- **Personal heatmaps** for position density, kills, deaths and assists, filterable by
+  champion, role, result, side and game-time window.
+- **Side normalization:** red-side games are rotated onto blue side, so both halves of your
+  match history land on one map.
+- **Reference comparison:** your map, the reference map on a shared color scale, and a
+  difference map, for the same champion, role, queue and time window.
+- **Full-game statistics:** win rate, KDA, CS/min, vision/min and kill participation, per champion.
+- **Exports:** heatmaps as PNG, champion statistics as CSV.
+- **Resilient data collection:** cached API responses, retries that respect Riot's
+  `Retry-After`, and partial results kept if a request fails mid-collection.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Riot ID + server] --> B[riot_client.py<br/>throttled requests, retries]
+    B --> C[cache.py<br/>slim JSON on disk]
+    C --> D[analysis.py<br/>filter games, extract points]
+    D --> E[plots.py<br/>2D histogram → Gaussian blur → normalize]
+    R[(data/benchmark.npz<br/>prebuilt reference)] --> E
+    E --> F[app.py<br/>Streamlit UI]
+```
+
+1. **Collect:** resolve the Riot ID to a PUUID, list recent match IDs, then fetch each
+   match and its timeline. Non-Summoner's Rift games and games under five minutes are skipped.
+2. **Slim and cache:** only the fields the app uses are stored (participant stats,
+   per-minute positions, champion-kill events), so repeat searches are fast and the cache stays small.
+3. **Bin and smooth:** points are binned into a 100×100 grid over the map, blurred with a
+   Gaussian filter and normalized to sum to 1. A cell's color is its *share* of the selected
+   samples, which lets a 10-game history and a 2,000-game reference sit on one scale.
+4. **Compare:** the difference map is `you − reference`. Red means relatively more activity
+   there and blue means less. It shows a difference in where you play, not whether you play better or worse.
 
 ## Run locally
 
-Use **Python 3.12**. Run these commands in a terminal:
+Requires **Python 3.12**.
 
 ```bash
 git clone https://github.com/dwmiquella/lolheatmap.git
 cd lolheatmap
 python -m venv .venv
-```
-
-Activate the environment:
-
-```powershell
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
-```
-
-```bash
-# macOS / Linux
-source .venv/bin/activate
-```
-
-Then install and launch:
-
-```bash
+source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit, normally `http://localhost:8501`.
-If PowerShell blocks activation, use `.\.venv\Scripts\python.exe` in place of
-`python` in the install and launch commands; no execution-policy change is needed.
+Streamlit prints a local URL, normally `http://localhost:8501`. If PowerShell blocks
+activation, call `.\.venv\Scripts\python.exe` directly instead of `python`.
 
-## Analyze your matches
+### Using your own matches
 
-1. Click **Explore demo** to learn the controls, or connect your Riot account.
-2. For real matches, enter your Riot ID (`Name#TAG`), server, queue, and match count.
-3. Supply a Riot developer key in the local app, or copy `.env.example` to `.env`
-   and set `RIOT_API_KEY`. Obtain your key from <https://developer.riotgames.com>.
-4. Click **Analyze player**. Progress reports processed matches; eligible games
-   exclude non-Summoner’s Rift maps and games shorter than five minutes.
-5. Use **Your heatmap** for a large map, or enable the four-map overview. Sidebar
-   filters also apply to **Champions**. Reset filters with one button.
-6. Use **Compare** to select a champion, role, and five-minute time window.
-7. Download the current map as PNG or champion statistics as CSV.
+1. Get a development key at <https://developer.riotgames.com> (it expires every 24 hours).
+2. Copy `.env.example` to `.env` and set `RIOT_API_KEY`, or paste the key into the app.
+3. Enter your Riot ID (`Name#TAG`), server, queue and match count, then click **Analyze player**.
 
-An unsuccessful new search leaves previous results visible with their original
-player/server label. A mid-collection API failure preserves already loaded games
-and displays a warning. Empty and invalid time windows are handled without crashing.
+A first, uncached search can take several minutes because requests are spaced to stay
+inside the development key's rate limit.
 
-## How to read the maps
+| Setting | Purpose | Default |
+| --- | --- | --- |
+| `RIOT_API_KEY` | Riot API key, read from the environment, `.env`, or `.streamlit/secrets.toml` | none |
+| `LOLHEAT_CACHE` | Directory for cached API responses | `cache/` |
+| `RIOT_MIN_INTERVAL` | Minimum seconds between requests per client | `1.25` |
 
-- Position density defaults to actual timeline samples, approximately one per minute.
-  It is not an exact route or a precise measurement of time in an area.
-- Optional interpolation estimates straight lines between those samples. It can
-  cross terrain and cannot reliably reconstruct recalls, teleports, or movement.
-- Maps are normalized to sum to one. Color represents the share of selected samples
-  in a smoothed grid cell; it does not compare absolute event volume.
-- Comparison panels share one color scale. Difference colors indicate more relative
-  activity (red) or less (blue), **not better or worse play**.
-- If either population has no events, the difference map is unavailable.
-- Statistics always describe **full games**; time controls change only the maps.
-- Longer games contribute more position samples. Repeated games from the same player
-  are not independent evidence. Small cohorts are exploratory, not coaching advice.
+## Reading the maps honestly
 
-## Comparison contract
+- Riot timelines record a position about **once per minute**. The default map uses only
+  those samples. Optional interpolation draws straight lines between them, which can cross
+  walls and cannot represent recalls or teleports.
+- Longer games contribute more position samples, and repeated games from one player are not
+  independent. Treat small samples as exploratory.
+- Statistics always describe full games; the time window changes only the maps.
 
-Comparison deliberately has its own controls, separate from exploration filters.
-Both populations use the same champion, role, reference queue, orientation, time
-blocks, and position-construction method. Results and sides are pooled. The app
-shows sample sizes, build date, patches, and available region metadata.
+## The reference dataset
 
-The bundled `data/benchmark.npz` is the existing legacy artifact, built on
-2026-10-03 from 2,960 matches. It retains its original interpolated positions.
-Its metadata lists patches 16.19 and 16.18 but does not retain complete patch
-counts, region coverage, sampling settings, or unique-player counts. These missing
-facts are not reconstructed or invented. Comparisons explicitly use interpolation
-on both sides with this bundle. Rebuilt version-2 bundles use sampled positions.
+`data/benchmark.npz` stores pre-binned grids per champion and role, built offline by
+`build_benchmark.py` on 2026-10-03 from 2,960 ranked solo matches (patches 16.18–16.19).
+Matches were sampled from the match histories of Master+ accounts, and **every participant in
+those matches** was counted. Not every participant is a verified Master+ player. This bundle
+used interpolated positions, so comparisons interpolate your games too, which keeps both
+sides built the same way.
 
-Benchmark games may come from different patches and regions than your matches;
-this is a descriptive reference, not a controlled or rank-adjusted experiment.
-The legacy builder credited all participants in sampled apex-player matches, so
-individual participants must not be described as verified Master+ players.
-
-Missing champion/role references show a helpful empty state. The UI no longer
-launches an expensive live scan as a fallback. The old live-scan helper remains
-available to scripts through `lolheat.py`.
-
-## Rebuild the reference
-
-Set `RIOT_API_KEY` in your environment or `.env`, then run:
+Rebuild it with your own key:
 
 ```bash
 python build_benchmark.py --platform na1 --platform euw1 --platform kr --matches 2000
 ```
 
-Use `--top-only` to count only the sampled apex-tier accounts (rank at collection
-time, not necessarily match time), or `--tiers challenger,grandmaster` to narrow
-sampling. Defaults count all participants in sampled matches and label that
-population honestly.
+Useful flags: `--top-only` counts only the sampled apex-tier accounts, `--tiers challenger,grandmaster`
+narrows sampling, and `--queue`, `--players`, `--per-player` and `--min-games` control the sample.
+Run `python build_benchmark.py --help` for the full list. New bundles record patch counts,
+regions, sampling parameters and unique-player counts in their metadata.
 
-New metadata includes all observed patch counts, configured regions and per-region
-match counts, queue, sampling parameters, unique-player counts, cohort counts,
-position method, and whether the run was interrupted. An empty build does not
-replace a usable benchmark. File replacement is atomic.
+## Project structure
 
-Downloads are cached; reruns **restart aggregation using cached downloads** rather
-than restoring an aggregation checkpoint. Ctrl+C saves eligible accumulated cohorts.
-Review an interrupted result before committing it. Restart the app after replacing
-a benchmark to clear in-memory caches.
-
-The default client spacing is 1.25 seconds. Riot rate-limit responses are retried
-using their retry delay. A first uncached search can take several minutes. Do not
-lower the interval based solely on possessing a production key; use your actual quota.
-
-## Configuration and hosting
-
-- `.env`: local configuration, ignored by Git.
-- `RIOT_API_KEY`: server-owned key; never inserted into browser widgets.
-- `.streamlit/secrets.toml`: alternatively set `RIOT_API_KEY = "..."` on the server.
-- `LOLHEAT_CACHE`: local JSON cache directory (default `cache/`).
-- `RIOT_MIN_INTERVAL`: minimum spacing per client in seconds (default `1.25`).
-
-This remains a local/small-use Streamlit app. Before a public multi-user deployment,
-add a shared rate limiter/job queue across sessions and workers, usage controls,
-and a cache retention policy. Per-client spacing is not a global quota manager.
-No hosting or production API registration is performed by this update.
+| Path | Responsibility |
+| --- | --- |
+| `app.py` | Streamlit UI: forms, session state, filters, chart caching |
+| `heatmap/riot_client.py` | Riot API requests, rate limiting, retries, match collection |
+| `heatmap/cache.py` | Slimming API payloads, atomic disk cache, corrupt-file recovery |
+| `heatmap/analysis.py` | Game filtering, statistics, point extraction, time windows |
+| `heatmap/plots.py` | Density grids, map rendering, shared color scales |
+| `heatmap/benchmark.py` | Loading the reference bundle |
+| `heatmap/demo.py` | Deterministic fictional demo data |
+| `build_benchmark.py` | Offline reference builder (CLI) |
+| `lolheat.py` | Backward-compatible imports for older scripts |
 
 ## Development
 
@@ -146,47 +128,32 @@ python -m ruff format --check .
 python -m pytest -q
 ```
 
-GitHub Actions runs the same checks on Python 3.12. Dependency locks are resolved
-for Python 3.12; edit the `.in` files and regenerate when updating dependencies:
+GitHub Actions runs the same checks on every push and pull request. Dependencies are pinned
+with pip-tools: edit `requirements.in` / `requirements-dev.in`, then regenerate:
 
 ```bash
 python -m piptools compile --strip-extras -o requirements.txt requirements.in
 python -m piptools compile --strip-extras -o requirements-dev.txt requirements-dev.in
 ```
 
-| File/module | Responsibility |
-| --- | --- |
-| `app.py` | Forms, session state, filtering controls, chart rendering cache |
-| `heatmap/riot_client.py` | Riot requests, retries, match collection |
-| `heatmap/cache.py` | Slim payloads, atomic disk caching, corrupt-cache recovery |
-| `heatmap/analysis.py` | Selection, statistics, points, time boundaries |
-| `heatmap/plots.py` | Normalization, maps, shared color scales and legends |
-| `heatmap/benchmark.py` | Reference loading |
-| `heatmap/demo.py` | Small fictional dataset |
-| `build_benchmark.py` | Offline reference generation |
-| `lolheat.py` | Compatibility exports for older scripts |
+See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [the upgrade walkthrough](docs/UPGRADE.md).
+## Limitations and next steps
 
-## Troubleshooting
+- Designed for local or small-scale use. A public multi-user deployment would need a shared
+  rate limiter or job queue, because the current spacing is per client, not a global quota.
+- Position data is coarse (one sample per minute), so routes and jungle pathing can't be
+  reconstructed reliably.
+- The comparison is descriptive. It does not control for patch, region, rank at match time
+  or game length.
+- Possible next steps: a hosted demo-only deployment, per-patch reference bundles, and
+  objective-timing overlays (dragons, Baron, towers) from the same timeline events.
 
-- **Key rejected:** refresh your key or check the host configuration.
-- **Player not found:** check both parts of `Name#TAG` and the selected server.
-- **No comparison:** load games in the reference queue (legacy bundle: ranked solo),
-  then choose a champion/role present in both datasets.
-- **Old cache:** old match entries without queue metadata are fetched again once.
-- **Clear downloaded data:** stop the app and delete the local `cache/` directory.
-  The bundled map and benchmark remain available.
+## Credits
 
-## Credits and licensing
+The map image (`assets/map11.png`) is a Riot Games asset from Data Dragon, bundled so demo mode
+works offline. It remains subject to Riot's terms.
 
-The map image is a Riot Games asset originally downloaded by this project's
-Data Dragon integration; it is kept under `assets/` so demo mode works offline.
-This update does not assign a new license to the existing project. The repository
-owner should choose a code license before advertising reuse rights; Riot assets
-remain subject to their own terms.
-
-This project isn't endorsed by Riot Games and doesn't reflect the views or opinions
-of Riot Games or anyone officially involved in producing or managing Riot Games
-properties. Riot Games and all associated properties are trademarks or registered
-trademarks of Riot Games, Inc.
+LoL Heatmaps isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot
+Games or anyone officially involved in producing or managing Riot Games properties. Riot Games
+and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
