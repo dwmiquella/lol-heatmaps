@@ -1,5 +1,6 @@
 """Run with: python -m streamlit run app.py."""
 
+import contextlib
 import io
 import os
 import threading
@@ -58,10 +59,8 @@ st.write("See where you play, where fights happen, and how your patterns compare
 # Never put the server's secret into a browser widget.
 server_key = os.environ.get("RIOT_API_KEY", "")
 if not server_key:
-    try:
+    with contextlib.suppress(FileNotFoundError):
         server_key = st.secrets.get("RIOT_API_KEY", "")
-    except FileNotFoundError:
-        pass
 with st.expander("Connect your account", expanded="games" not in ss):
     with st.form("player_search"):
         col1, col2, col3 = st.columns([2, 1, 1])
@@ -174,7 +173,7 @@ if tab != "Compare":
         ("Kill part. %", "{:.0f}%"),
     ]
     for offset in (0, 3):
-        for col, (name, fmt) in zip(st.columns(3), metrics[offset : offset + 3]):
+        for col, (name, fmt) in zip(st.columns(3), metrics[offset : offset + 3], strict=True):
             col.metric(name.rstrip(" %"), fmt.format(stats[name]))
     if tab == "Champions":
         rows = [

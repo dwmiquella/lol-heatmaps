@@ -94,7 +94,7 @@ def fig_single(games, kind, lo, hi, mirror, sigma, interpolate=False, bins=100):
 
 def fig_grid(games, lo, hi, mirror, sigma, bins=100, interpolate=False):
     fig, axes = plt.subplots(2, 2, figsize=(11, 10), layout="constrained")
-    for ax, kind in zip(axes.flat, KINDS):
+    for ax, kind in zip(axes.flat, KINDS, strict=True):
         pts = points(games, kind, lo, hi, mirror, interpolate=interpolate)
         scalar = draw(
             ax,
