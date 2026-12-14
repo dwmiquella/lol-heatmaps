@@ -50,8 +50,8 @@ flowchart LR
 Requires **Python 3.12**.
 
 ```bash
-git clone https://github.com/dwmiquella/lolheatmap.git
-cd lolheatmap
+git clone https://github.com/dwmiquella/lol-heatmaps.git
+cd lol-heatmaps
 python -m venv .venv
 source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
@@ -149,10 +149,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions.
 - Possible next steps: a hosted demo-only deployment, per-patch reference bundles, and
   objective-timing overlays (dragons, Baron, towers) from the same timeline events.
 
-## Credits
+## License and credits
+
+The code is released under the [MIT License](LICENSE).
 
 The map image (`assets/map11.png`) is a Riot Games asset from Data Dragon, bundled so demo mode
-works offline. It remains subject to Riot's terms.
+works offline. It is not covered by the MIT License and remains subject to Riot's terms.
 
 LoL Heatmaps isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot
 Games or anyone officially involved in producing or managing Riot Games properties. Riot Games

@@ -1,5 +1,6 @@
 import random
 import time
+from collections.abc import Callable
 from urllib.parse import quote
 
 import requests
@@ -107,23 +108,39 @@ class Riot:
         )
 
 
-def collect(cl, puuid, ids, champ=None, role=None, tick=None, warnings=None):
-    """Fetch one player's games (optionally only a champion/role). Skips remakes and non-SR maps."""
+SUMMONERS_RIFT = 11
+MIN_GAME_SECONDS = 300  # shorter games are remakes
+
+
+def collect(
+    client: "Riot",
+    puuid: str,
+    ids: list[str],
+    champ: str | None = None,
+    role: str | None = None,
+    tick: Callable[[float, str], None] | None = None,
+    warnings: list[str] | None = None,
+) -> list[dict]:
+    """Fetch one player's games (optionally only a champion/role). Skips remakes and non-SR maps.
+
+    If a request fails after some games loaded, those games are kept and a message is
+    appended to ``warnings``; if it fails before any loaded, the error is raised.
+    """
     games = []
-    for i, mid in enumerate(ids):
+    for i, match_id in enumerate(ids):
         if tick:
             tick(i / max(len(ids), 1), f"Fetching games ({i}/{len(ids)})")
         try:
-            m = cl.match(mid)
-            if not m or m["map"] != 11 or m["dur"] < 300:
+            match = client.match(match_id)
+            if not match or match["map"] != SUMMONERS_RIFT or match["dur"] < MIN_GAME_SECONDS:
                 continue
-            p = next((x for x in m["players"] if x["puuid"] == puuid), None)
-            if not p or (champ and p["champ"] != champ) or (role and p["role"] != role):
+            player = next((x for x in match["players"] if x["puuid"] == puuid), None)
+            if not player or (champ and player["champ"] != champ) or (role and player["role"] != role):
                 continue
-            tl = cl.timeline(mid)
-            g = build_game(mid, m, tl, puuid) if tl else None
-            if g:
-                games.append(g)
+            timeline = client.timeline(match_id)
+            game = build_game(match_id, match, timeline, puuid) if timeline else None
+            if game:
+                games.append(game)
         except RiotError as exc:
             if not games:
                 raise
@@ -139,11 +156,11 @@ def collect(cl, puuid, ids, champ=None, role=None, tick=None, warnings=None):
     return games
 
 
-def benchmark(cl, champ, role, want, tick=None, players=50, per_player=20):
-    """Collect `want` games of champ/role from Master+ players."""
+def benchmark(client, champ, role, want, tick=None, players=50, per_player=20):
+    """Collect `want` games of champ/role from players in matches of sampled Master+ accounts."""
     games, seen = [], set()
-    pool = cl.high_elo(players)
-    for i, pu in enumerate(pool):
+    pool = client.high_elo(players)
+    for i, puuid in enumerate(pool):
         if len(games) >= want:
             break
         if tick:
@@ -151,7 +168,7 @@ def benchmark(cl, champ, role, want, tick=None, players=50, per_player=20):
                 max(i / len(pool), len(games) / want),
                 f"Scanning high-elo players ({i + 1}/{len(pool)}) - {len(games)}/{want} games found",
             )
-        ids = [x for x in cl.match_ids(pu, per_player) if x not in seen]
+        ids = [x for x in client.match_ids(puuid, per_player) if x not in seen]
         seen.update(ids)
-        games += collect(cl, pu, ids, champ, role)
+        games += collect(client, puuid, ids, champ, role)
     return games[:want]
