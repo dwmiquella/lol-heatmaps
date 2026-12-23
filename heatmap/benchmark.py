@@ -25,3 +25,21 @@ def bench_entry(champ, role):
     if z is None or key not in meta.get("stats", {}):
         return None
     return {"grid": z[key], "stats": meta["stats"][key]}
+
+
+def matched_reference(games):
+    """Reference totals weighted to the player's own champion/role mix.
+
+    Returns ``(games that have a reference, totals)``. Each game contributes one average
+    reference game for its champion and role, so a mixed pool is compared like for like.
+    """
+    queue = bench_meta().get("queue", 420)
+    matched, totals = [], {}
+    for game in games:
+        entry = bench_entry(game["champ"], game["role"]) if game.get("queue") == queue else None
+        if not entry:
+            continue
+        matched.append(game)
+        for key, value in entry["stats"].items():
+            totals[key] = totals.get(key, 0) + value / entry["stats"]["n"]
+    return matched, totals

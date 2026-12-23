@@ -32,7 +32,7 @@ def add_game(g, grids, stats):
     for ki, kind in enumerate(KINDS):
         for b in range(BUCKETS):
             hi = 1e9 if b == BUCKETS - 1 else (b + 1) * 5
-            pts = lh.points([g], kind, b * 5, hi, mirror=True)  # everything mirrored onto blue side
+            pts = lh.points([g], kind, b * 5, hi, mirror="lanes")  # red side reflected onto blue
             if len(pts):
                 H, _, _ = np.histogram2d(pts[:, 0], pts[:, 1], bins=BINS, range=[[0, lh.MAP]] * 2)
                 G[ki, b] += H.astype(np.uint32)
@@ -131,6 +131,7 @@ def main():
         "region_matches": dict(region_matches),
         "queue": args.queue,
         "position_method": "sampled",
+        "orientation": "lanes",
         "interrupted": interrupted,
         "unique_players": len(unique_players),
         "cohort_unique_players": {k: len(cohort_players[k]) for k in keep},

@@ -58,7 +58,9 @@ markupsafe==3.0.4
 matplotlib==3.10.8
     # via -r requirements.in
 narwhals==2.26.0
-    # via altair
+    # via
+    #   altair
+    #   plotly
 numpy==2.5.5
     # via
     #   -r requirements.in
@@ -73,6 +75,7 @@ packaging==26.3
     #   altair
     #   build
     #   matplotlib
+    #   plotly
     #   pytest
     #   streamlit
     #   wheel
@@ -86,6 +89,8 @@ pillow==12.3.0
     #   streamlit
 pip-tools==7.7.0
     # via -r requirements-dev.in
+plotly==7.2.0
+    # via -r requirements.in
 pluggy==1.6.0
     # via pytest
 protobuf==7.36.2
