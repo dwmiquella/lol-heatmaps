@@ -6,7 +6,7 @@ from urllib.parse import quote
 import requests
 
 from .analysis import build_game
-from .cache import _cached, slim_match, slim_timeline
+from .cache import _cached, read_cached, slim_match, slim_timeline
 from .config import INTERVAL, ROUTES, TIERS
 
 
@@ -14,11 +14,17 @@ class RiotError(Exception):
     pass
 
 
+class RiotKeyError(RiotError):
+    """The API key is invalid or expired."""
+
+
 # --------------------------------------------------------------------------- #
 # API client
 # --------------------------------------------------------------------------- #
 class Riot:
-    def __init__(self, key, platform, status=None):
+    def __init__(self, key, platform, status=None, objectives=False):
+        # objectives: re-download timelines cached before objective events were stored.
+        self.objectives = objectives
         self.platform, self.region = platform, ROUTES[platform]
         self.s = requests.Session()
         self.s.headers["X-Riot-Token"] = key.strip()
@@ -46,7 +52,7 @@ class Riot:
                 time.sleep(delay)
                 continue
             if r.status_code in (401, 403):
-                raise RiotError(
+                raise RiotKeyError(
                     "API key rejected. Dev keys expire every 24h; "
                     "regenerate yours at developer.riotgames.com."
                 )
@@ -104,12 +110,41 @@ class Riot:
 
     def timeline(self, mid):
         return _cached(
-            "timelines", mid, lambda: self.get(f"/lol/match/v5/matches/{mid}/timeline"), slim_timeline
+            "timelines",
+            mid,
+            lambda: self.get(f"/lol/match/v5/matches/{mid}/timeline"),
+            slim_timeline,
+            self.objectives,
         )
 
 
 SUMMONERS_RIFT = 11
 MIN_GAME_SECONDS = 300  # shorter games are remakes
+
+
+def playable(match: dict) -> bool:
+    return match["map"] == SUMMONERS_RIFT and match["dur"] >= MIN_GAME_SECONDS
+
+
+def requests_needed(ids: list[str], objectives: bool = False) -> list[int]:
+    """Requests still required per match (0 means fully cached, 2 means nothing cached)."""
+    needed = []
+    for match_id in ids:
+        match = read_cached("matches", match_id)
+        skip_timeline = match and not playable(match)
+        timeline = skip_timeline or read_cached("timelines", match_id, objectives) is not None
+        needed.append((match is None) + (not timeline))
+    return needed
+
+
+def progress_text(needed: list[int], done: int) -> str:
+    """Cached and downloaded counts so far, and the minimum time the rate limit allows."""
+    cached = sum(n == 0 for n in needed[:done])
+    seconds = sum(needed[done:]) * INTERVAL
+    left = f"about {seconds / 60:.0f} min left" if seconds >= 90 else f"about {seconds:.0f} s left"
+    return f"{done} of {len(needed)} matches · {cached} from cache · {done - cached} downloaded" + (
+        f" · {left}" if seconds else ""
+    )
 
 
 def collect(
@@ -132,7 +167,7 @@ def collect(
             tick(i / max(len(ids), 1), f"Fetching games ({i}/{len(ids)})")
         try:
             match = client.match(match_id)
-            if not match or match["map"] != SUMMONERS_RIFT or match["dur"] < MIN_GAME_SECONDS:
+            if not match or not playable(match):
                 continue
             player = next((x for x in match["players"] if x["puuid"] == puuid), None)
             if not player or (champ and player["champ"] != champ) or (role and player["role"] != role):
