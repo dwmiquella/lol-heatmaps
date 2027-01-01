@@ -89,7 +89,7 @@ pillow==12.3.0
     #   streamlit
 pip-tools==7.7.0
     # via -r requirements-dev.in
-plotly==7.2.0
+plotly==7.3.0
     # via -r requirements.in
 pluggy==1.6.0
     # via pytest
