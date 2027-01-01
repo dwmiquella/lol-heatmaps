@@ -71,7 +71,7 @@ packaging==26.3
     #   matplotlib
     #   plotly
     #   streamlit
-pandas==2.2.3
+pandas==3.1.2
     # via
     #   -r requirements.in
     #   streamlit
@@ -97,8 +97,6 @@ python-dotenv==1.2.4
     # via -r requirements.in
 python-multipart==0.0.32
     # via streamlit
-pytz==2026.5
-    # via pandas
 referencing==0.37.0
     # via
     #   jsonschema
@@ -128,8 +126,6 @@ typing-extensions==4.16.0
     #   referencing
     #   starlette
     #   streamlit
-tzdata==2026.5
-    # via pandas
 urllib3==2.8.0
     # via requests
 uvicorn==0.54.0
