@@ -61,7 +61,7 @@ narwhals==2.26.0
     # via
     #   altair
     #   plotly
-numpy==2.5.5
+numpy==2.6.0
     # via
     #   -r requirements.in
     #   contourpy
